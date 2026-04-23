@@ -1,0 +1,79 @@
+<h2>OpenClaw 管理台：信息架构与布局</h2>
+<p class="subtitle">先确定整体导航与页面布局骨架（功能按你的计划书：健康面板 / Agent / 文件编辑 / 终端 / OpenClaw UI / 设置）</p>
+
+<div class="cards">
+  <div class="card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">方案 A：顶部导航 + 内容区（简洁）</div>
+        <div class="mockup-body">
+          <div class="mock-nav">OpenClaw Admin | 健康 | Agent | 文件 | 终端 | Console | 设置 | 退出</div>
+          <div class="mock-content" style="min-height:160px">
+            主内容区（每个页面单独路由）
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>顶部导航为主</h3>
+      <p>符合计划书里的 Header 结构，最少干扰，适合快速落地</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">方案 B：左侧导航 + 顶栏（后台感更强）</div>
+        <div class="mockup-body">
+          <div style="display:flex;gap:12px">
+            <div class="mock-sidebar" style="width:180px;min-height:180px">
+              健康概览<br/>
+              Agent<br/>
+              文件<br/>
+              终端<br/>
+              Console<br/>
+              设置
+            </div>
+            <div class="mock-content" style="flex:1;min-height:180px">
+              主内容区
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>侧边栏为主</h3>
+      <p>更像传统控制台，导航更稳定，适合未来加更多页</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="c" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="mockup">
+        <div class="mockup-header">方案 C：主内容 + 常驻右侧状态栏（运维导向）</div>
+        <div class="mockup-body">
+          <div class="mock-nav">OpenClaw Admin | Agent | 文件 | 终端 | Console | 设置</div>
+          <div style="display:flex;gap:12px">
+            <div class="mock-content" style="flex:1;min-height:180px">
+              主内容区
+            </div>
+            <div class="mock-sidebar" style="width:220px;min-height:180px">
+              健康状态<br/>
+              最近告警<br/>
+              修复进度<br/>
+              快捷操作
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>右侧状态常驻</h3>
+      <p>对 health-monitor 和修复/告警可见性最好，但 UI 更拥挤</p>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <p class="subtitle">你可以在页面里点选 A/B/C（会记录选择）。也可以告诉我：哪些页面必须“默认一进来就看到”？</p>
+</div>

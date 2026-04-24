@@ -1,0 +1,153 @@
+# OpenClaw Admin 验收清单（自动提取，需人工校对）
+
+- 实时存储：Cloudflare R2（5 秒同步） + HF Dataset（大版本归档）
+- 实现 5 秒级配置持久化（Cloudflare R2），防止容器重启导致状态丢失
+- 将常用操作（更新版本、重启、回滚）封装为一键按钮
+- 所有持久化数据必须在启动时从 Cloudflare R2 恢复
+- 管理服务主进程：反向代理 + REST API + 健康监控 + R2 同步 + 静态前端
+- Cloudflare R2 双向同步，chokidar 监听 + 5 秒调度
+- 后端 /api/stats/activity 接口：扫描 openclaw 会话日志文件，提取每条消息的时间戳，按天聚合后返回以下格式：
+- 接口响应格式（GET /api/stats/activity）
+- 文件列表：GET /api/files/list?dir=workspace 返回 .md 文件名列表，左侧渲染为可点击列表项
+- 文件加载：点击文件名后 GET /api/files/read?path=workspace/xxx.md 获取内容，加载到 Monaco
+- 自动保存：Monaco onChange 事件触发 2 秒防抖，到时调用 POST /api/files/write 写回
+- 新建文件：列表顶部「+ 新建」按钮，输入文件名（自动追加 .md），POST /api/files/write 写入空白内容
+- 删除文件：文件名右侧悬浮删除图标，确认弹窗后 DELETE /api/files/delete
+- VS Code 原生 Ctrl+S，直接写入容器内文件，R2 同步模块监听到变更后 5 秒内上传
+- ttyd -m 2，最多 2 个并发 WebSocket 连接，防止资源滥用
+- https://openrouter.ai/api/v1
+- 「测试连接」按钮：调用 POST /api/config/test-provider，向该 endpoint 发送一条简单请求，返回延迟和可用性
+- 调用 POST /api/control/update，执行 npm install -g openclaw@latest，更新完成后自动重启
+- 调用 POST /api/control/restart，SIGTERM → 等待进程退出 → 重新 spawn
+- 调用 POST /api/control/archive，将 ~/.openclaw 打包推送到 HF Dataset 仓库
+- 从 HF Dataset 回滚
+- 调用 GET /api/control/archive-list 获取版本列表，选择后 POST /api/control/rollback
+- 调用 GET /api/control/version，返回 openclaw 版本、Node.js 版本、系统信息
+- 强制同步到 R2
+- 调用 POST /api/control/sync-r2，立即触发一次完整的 ~/.openclaw → R2 上传
+- 参数: path + content；写入完成后触发 R2 同步；返回: 成功/失败状态
+- syncToR2
+- 同步配置到 R2
+- 无参数；立即执行一次 R2 上传；返回: 上传文件数量
+- 点击「开始诊断」，前端 POST /api/agent/run，建立 SSE 连接接收流式输出
+- 在健康监控触发第二级修复时，Agent 以无人值守模式运行（skipConfirm: true），跳过用户确认步骤，直接应用修改并重启。结果写入 R2 的 logs/ 目录，前端健康状态面板可查看。
+- R2 快照回滚
+- 从 R2 拉取最近 [healthy] 快照覆盖配置，重启，超时 120s 进入四级
+- 三级回滚后仍不健康
+- openclaw 连续 3 次 /healthz 通过（即处于稳定运行状态）时，自动将当前 ~/.openclaw 配置打包为 JSON，写入 R2 的 snapshots/ 目录
+- R2 中最多保留 10 个 healthy 快照（FIFO，超出删除最旧的）
+- 4.4 前端健康状态 API（GET /api/health）
+- Cloudflare R2 存储详细方案
+- r2-sync.js 列出 R2 的 live/ 前缀下所有文件（S3 ListObjects API）
+- 如果 R2 为空（首次启动），跳过恢复，使用内置默认配置 providers.json 初始化
+- 注意  恢复过程中若 R2 连接失败（网络问题/凭证错误），不阻塞启动流程，继续使用容器内已有文件（或空目录），并在前端健康面板显示「R2 连接失败」警告。
+- chokidar unlink 事件触发 S3 DeleteObject，保持 R2 和本地一致
+- process.on('SIGTERM') 触发强制全量同步，确保最新状态写入 R2
+- 5.3 R2 Bucket 完整目录结构
+- Bucket: <R2_BUCKET_NAME>
+- 所有 /api/* 接口均需认证。认证方式为 HTTP Basic Auth（用户名任意，密码为 GATEWAY_TOKEN）或 Bearer Token（前端登录后获取 JWT，有效期 24 小时）。
+- POST /api/auth/login，Body: {password: string}，返回 {token: string}（JWT）
+- 所有 /api/* 接口检查 Authorization: Bearer <token> 或 Basic Auth
+- /editor/* 和 /terminal/* 通过代理层注入认证，不经过 JWT 流程
+- 6.2 文件管理接口（/api/files）
+- GET /api/files/list
+- GET /api/files/read
+- POST /api/files/write
+- 写入文件内容，路径不存在时自动创建目录，触发 R2 同步
+- DELETE /api/files/delete
+- 删除文件，触发 R2 同步（R2 侧也删除对应对象）
+- 6.3 配置管理接口（/api/config）
+- GET /api/config
+- PUT /api/config/providers
+- POST /api/config/test-provider
+- 6.4 控制接口（/api/control）
+- POST /api/control/restart
+- POST /api/control/update
+- GET /api/control/version
+- POST /api/control/sync-r2
+- 立即触发全量 R2 上传，返回 {files, bytes, duration}
+- POST /api/control/archive
+- GET /api/control/archive-list
+- 列出 HF Dataset 中历史归档版本（commit 列表）
+- POST /api/control/rollback
+- 6.5 Agent 接口（/api/agent）
+- POST /api/agent/run
+- POST /api/agent/confirm-patch
+- GET /api/agent/history
+- 6.6 统计接口（/api/stats）
+- GET /api/stats/activity
+- GET /api/health
+- echo '[1/6] Restoring config from Cloudflare R2...'
+- node /app/r2-sync.js restore || echo 'R2 restore failed, using defaults'
+- // 0. 认证中间件（/api/* 和 /editor/* 均需）
+- // 2. OpenVSCode Server（含 WebSocket）
+- ws: true,   // WebSocket 代理（必须，VS Code 依赖 WS）
+- // 3. ttyd（含 WebSocket）
+- // 4. OpenClaw Gateway（含 WebSocket）
+- app.use('/api/files',   require('./routes/files'));
+- app.use('/api/config',  require('./routes/config'));
+- app.use('/api/control', require('./routes/control'));
+- app.use('/api/agent',   require('./routes/agent'));
+- app.use('/api/stats',   require('./routes/stats'));
+- app.get('/api/health',  require('./routes/health'));
+- server.on('upgrade', handleWebSocketUpgrade); // 代理层 WS 升级
+- ├── r2-sync.js           # R2 双向同步模块（独立可执行 + 内嵌调用两用）
+- │   ├── auth.js          # JWT + Basic Auth 认证中间件
+- │   └── rateLimit.js     # 防暴力破解限速（/api/auth 接口）
+- │   ├── auth.js          # POST /api/auth/login
+- │   ├── files.js         # /api/files/* 文件读写
+- │   ├── config.js        # /api/config 配置管理
+- │   ├── control.js       # /api/control/* 快捷操作（含 SSE 流）
+- │   ├── agent.js         # /api/agent/* AI Agent 接口（含 SSE 流）
+- │   ├── stats.js         # /api/stats/* 统计数据
+- │   └── health.js        # GET /api/health 健康状态
+- └── logger.js        # 统一日志（写到 R2 logs/ 的封装）
+- HuggingFace API Token（write 权限），用于推送 HF Dataset 大版本归档
+- 默认 https://openrouter.ai/api/v1，自定义部署时使用
+- R2_ACCESS_KEY_ID
+- Cloudflare R2 API 访问密钥 ID
+- R2_SECRET_ACCESS_KEY
+- Cloudflare R2 API 访问密钥
+- R2_BUCKET_NAME
+- R2 存储桶名称（需提前在 Cloudflare 控制台创建）
+- R2_ENDPOINT
+- R2 S3 兼容端点，格式：https://<accountid>.r2.cloudflarestorage.com
+- R2_SYNC_INTERVAL_MS
+- R2 同步防抖间隔，默认 5000（5 秒），最小建议 3000
+- JWT_SECRET
+- JWT 签名密钥，不填则自动生成（容器重启后登录状态失效）
+## 完成标准（原文片段）
+- 完成标准
+## 完成标准（原文片段）
+- 完成标准
+- Cloudflare R2 同步模块（r2-sync.js）
+- 10 秒轮询 + 状态机 + 一级和三级修复（重启和 R2 回滚）
+- GET /api/health 接口
+- /api/stats/activity 接口 + react-activity-calendar 渲染
+- /api/files/* 接口 + Monaco + useAutoSave hook 联调
+- GET/PUT /api/config/providers + 测试连接 + 表单 UI
+- /api/control/restart + /api/control/update（SSE 日志流）
+- POST /api/auth/login + JWT 存储 + PrivateRoute 保护
+## 完成标准（原文片段）
+- 完成标准
+- 实现 /api/agent/run SSE 接口
+- openclaw 稳定后自动写快照到 R2 snapshots/ 目录
+- Agent 每次运行结果写入 R2 logs/ 目录
+## 完成标准（原文片段）
+- 完成标准
+- 实现 HF Dataset 归档和回滚
+- /api/control/archive + /api/control/rollback 接口联调
+- 设置页面：回滚功能
+- 版本列表下拉 + 回滚确认弹窗 + 进度反馈
+- 所有页面添加 Suspense + ErrorBoundary
+- 端到端冒烟测试：热力图、文件编辑、终端、Agent 修复
+- 性能优化
+- 编写 README 使用文档
+- A. WebSocket 代理注意事项
+- OpenVSCode Server 使用 WebSocket 进行文件变更通知和终端通信，WS 代理失败会导致编辑器无响应
+- ttyd 核心功能完全依赖 WebSocket，HTTP 代理不够，必须同时支持 WS
+- 容器内网络访问受限，outbound 请求（调用 OpenRouter、R2、HF API）正常，inbound 只有 7860
+- D. Cloudflare R2 成本控制
+- 日志归档
+- 每次 Agent 运行约 10-50 KB 日志，建议设置 30 天自动过期删除（R2 生命周期规则）
+- 所有 Agent 运行记录写入 R2 审计日志，包含 token 使用量，便于成本追踪
